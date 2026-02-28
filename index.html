@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="th">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Travel Map: Chiang Mai - Phitsanulok</title>
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;700&display=swap');
+
+        body,
+        html {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            background-color: #121212;
+            color: #ffffff;
+            font-family: 'Sarabun', sans-serif;
+            display: flex;
+            flex-direction: column;
+        }
+
+        #map {
+            flex: 1;
+            width: 100%;
+        }
+
+        footer {
+            background-color: #1a1a1a;
+            color: #a0aec0;
+            text-align: center;
+            padding: 12px;
+            font-size: 0.95rem;
+            border-top: 1px solid #333;
+            letter-spacing: 0.5px;
+        }
+
+        footer span.oracle-name {
+            color: #63b3ed;
+            font-weight: 700;
+        }
+
+        /* Dark theme popup override for Leaflet */
+        .leaflet-popup-content-wrapper {
+            background-color: #2d3748;
+            color: #f7fafc;
+            border-radius: 8px;
+            border: 1px solid #4a5568;
+        }
+
+        .leaflet-popup-tip {
+            background-color: #2d3748;
+            border: 1px solid #4a5568;
+        }
+
+        .leaflet-container a.leaflet-popup-close-button {
+            color: #cbd5e0;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="map"></div>
+    <footer>
+        🤖 นำทางโดย Oracle <span class="oracle-name">Tonbun2</span> 🌊 — ทริปเชียงใหม่ → พิษณุโลก
+    </footer>
+
+    <script>
+        // 1. Initialize Map
+        const map = L.map('map').setView([18.7883, 98.9853], 8);
+
+        // 2. Add Dark Theme Tile Layer (CartoDB Dark Matter)
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+            subdomains: 'abcd',
+            maxZoom: 20
+        }).addTo(map);
+
+        // 3. Fetch CSV data and render
+        // using the URL directly avoids CORS file:// issues if opened locally before uploading to GitHub pages
+        const csvUrl = 'https://raw.githubusercontent.com/Soul-Brews-Studio/two-rivers-oracle/main/%CF%88/lab/github-pages-workshop/travel-phitsanulok.csv';
+
+        fetch(csvUrl)
+            .then(res => res.text())
+            .then(csvText => {
+                const rows = csvText.split('\n').filter(row => row.trim() !== '');
+                if (rows.length < 2) return;
+
+                const headers = rows[0].split(',');
+
+                const data = rows.slice(1).map(row => {
+                    const values = row.split(',');
+                    let obj = {};
+                    headers.forEach((header, i) => {
+                        obj[header.trim()] = values[i] ? values[i].trim() : '';
+                    });
+                    return obj;
+                });
+
+                const latLngs = [];
+
+                data.forEach((point, index) => {
+                    const lat = parseFloat(point.lat);
+                    const lon = parseFloat(point.lon);
+
+                    if (isNaN(lat) || isNaN(lon)) return;
+
+                    latLngs.push([lat, lon]);
+
+                    // Add markers
+                    const marker = L.circleMarker([lat, lon], {
+                        radius: 5,
+                        fillColor: "#3182ce",
+                        color: "#fff",
+                        weight: 1.5,
+                        opacity: 1,
+                        fillOpacity: 0.9
+                    }).addTo(map);
+
+                    // Prepare Popup Data
+                    const placeName = point.place || point.locality || 'ระหว่างทาง...';
+                    const batteryStr = point.battery ? `${point.battery}%` : 'ไม่ระบุ';
+                    const chargingStr = point.charging === 'true' ? '⚡ กำลังชาร์จ' : '🔋';
+                    const timeStr = point.updated ? new Date(point.updated).toLocaleString('th-TH') : 'ไม่ระบุเวลา';
+
+                    const popupContent = `
+                        <div style="font-family: 'Sarabun', sans-serif; min-width: 180px;">
+                            <h4 style="margin: 0 0 8px 0; color: #90cdf4; font-size: 1.1rem;">📍 ${placeName}</h4>
+                            <p style="margin: 3px 0; font-size: 0.9rem; color: #e2e8f0;">⏰ <b>เวลา:</b> ${timeStr}</p>
+                            <p style="margin: 3px 0; font-size: 0.9rem; color: #e2e8f0;">${chargingStr} <b>แบตเตอรี่:</b> ${batteryStr}</p>
+                        </div>
+                    `;
+                    marker.bindPopup(popupContent);
+                });
+
+                // 4. Draw connecting line according to time sequence
+                const polyline = L.polyline(latLngs, {
+                    color: '#63b3ed',
+                    weight: 3,
+                    opacity: 0.8,
+                    dashArray: '5, 5', // makes it a dashed line style
+                    lineJoin: 'round'
+                }).addTo(map);
+
+                // Zoom map to fit the generated route
+                if (latLngs.length > 0) {
+                    map.fitBounds(polyline.getBounds(), { padding: [40, 40] });
+                }
+            })
+            .catch(err => {
+                console.error("Error drawing map:", err);
+            });
+    </script>
+</body>
+
+</html>
